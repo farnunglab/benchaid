@@ -49,16 +49,21 @@ WATER_MW = 18.015
 # pKa values for isoelectric point calculation
 # Format: (pKa, charge at low pH)
 PKA_VALUES = {
-    'N_TERM': (9.69, 1),     # N-terminus
-    'C_TERM': (2.34, -1),    # C-terminus
-    'K': (10.54, 1),         # Lysine
-    'R': (12.48, 1),         # Arginine
-    'H': (6.04, 1),          # Histidine
-    'D': (3.90, -1),         # Aspartic acid
-    'E': (4.07, -1),         # Glutamic acid
-    'C': (8.18, -1),         # Cysteine
-    'Y': (10.46, -1),        # Tyrosine
+    'N_TERM': (7.5, 1),      # N-terminus
+    'C_TERM': (3.55, -1),    # C-terminus
+    'K': (10.0, 1),          # Lysine
+    'R': (12.0, 1),          # Arginine
+    'H': (5.98, 1),          # Histidine
+    'D': (4.05, -1),         # Aspartic acid
+    'E': (4.45, -1),         # Glutamic acid
+    'C': (9.0, -1),          # Cysteine
+    'Y': (10.0, -1),         # Tyrosine
 }
+
+# Bjellqvist residue-specific terminal pKa corrections (as used by ExPASy)
+PKA_NTERM_RESIDUE = {'A': 7.59, 'M': 7.00, 'S': 6.93, 'P': 8.36,
+                     'T': 6.82, 'V': 7.44, 'E': 7.70}
+PKA_CTERM_RESIDUE = {'D': 4.55, 'E': 4.75}
 
 # Extinction coefficients at 280nm (M^-1 cm^-1)
 # Assuming all Cys residues form cystines (disulfide bonds)
@@ -318,15 +323,19 @@ def calculate_charge_at_ph(sequence: str, ph: float, counts: Dict[str, int]) -> 
     """Calculate the net charge of a protein at a given pH."""
     charge = 0.0
 
-    # N-terminus contribution
+    # N-terminus contribution (residue-specific pKa where Bjellqvist defines one)
     pka, base_charge = PKA_VALUES['N_TERM']
+    if sequence:
+        pka = PKA_NTERM_RESIDUE.get(sequence[0], pka)
     if base_charge > 0:
         charge += base_charge / (1 + 10 ** (ph - pka))
     else:
         charge += base_charge / (1 + 10 ** (pka - ph))
 
-    # C-terminus contribution
+    # C-terminus contribution (residue-specific pKa where Bjellqvist defines one)
     pka, base_charge = PKA_VALUES['C_TERM']
+    if sequence:
+        pka = PKA_CTERM_RESIDUE.get(sequence[-1], pka)
     if base_charge > 0:
         charge += base_charge / (1 + 10 ** (ph - pka))
     else:
@@ -395,7 +404,7 @@ def calculate_extinction_coefficient(sequence: str, reduced: bool = False) -> in
         # Assume all Cys form cystines (disulfide bonds)
         # Each cystine (pair of Cys) contributes 125
         num_cystines = counts.get('C', 0) // 2
-        ext_coef += num_cystines * EXTINCTION_COEFFICIENTS['C'] * 2
+        ext_coef += num_cystines * EXTINCTION_COEFFICIENTS['C']
 
     return ext_coef
 
