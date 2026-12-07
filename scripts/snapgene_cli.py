@@ -27,6 +27,24 @@ def read_snapgene(filepath: str) -> tuple[dict, SeqRecord]:
     return data, record
 
 
+def _first(value):
+    """First scalar of a qualifier. snapgene_reader may return str, int or list."""
+    if value is None:
+        return None
+    if isinstance(value, (list, tuple)):
+        return _first(value[0]) if value else None
+    return str(value)
+
+
+def _norm(value):
+    """Normalise a qualifier for JSON: unwrap 1-element lists, keep scalars as-is."""
+    if isinstance(value, (list, tuple)):
+        if len(value) == 1:
+            return _norm(value[0])
+        return [_norm(v) for v in value]
+    return value
+
+
 def format_features_table(record: SeqRecord) -> str:
     """Format features as a table."""
     lines = []
@@ -34,7 +52,7 @@ def format_features_table(record: SeqRecord) -> str:
     lines.append("-" * 60)
 
     for feat in sorted(record.features, key=lambda f: int(f.location.start)):
-        name = feat.qualifiers.get('label', [feat.qualifiers.get('gene', [feat.type])[0]])[0]
+        name = _first(feat.qualifiers.get('label')) or _first(feat.qualifiers.get('gene')) or feat.type
         strand = '+' if feat.location.strand == 1 else '-' if feat.location.strand == -1 else '.'
         start = int(feat.location.start) + 1  # 1-indexed
         end = int(feat.location.end)
@@ -108,7 +126,7 @@ Examples:
                     'start': int(f.location.start) + 1,
                     'end': int(f.location.end),
                     'strand': '+' if f.location.strand == 1 else '-' if f.location.strand == -1 else '.',
-                    'qualifiers': {k: v[0] if len(v) == 1 else v for k, v in f.qualifiers.items()}
+                    'qualifiers': {k: _norm(v) for k, v in f.qualifiers.items()}
                 }
                 for f in record.features
             ]
